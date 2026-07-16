@@ -278,7 +278,11 @@ func (p *persistPeers) writeToDisk() error {
 		return err
 	}
 	_ = os.Mkdir(filepath.Join(internal.Keystorage(), "server"), 0o700)
-	return os.WriteFile(filepath.Join(internal.Keystorage(), "server/peers.json"), data, 0o600)
+	path := filepath.Join(internal.Keystorage(), "server/peers.json")
+	if err := os.WriteFile(path+".tmp", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".tmp", path)
 }
 
 func (p *persistPeers) loadFromDisk() {
