@@ -129,13 +129,21 @@ func DialWg(ctx context.Context, network, address string) (net.Conn, error) {
 
 func BackgroundLogger(d time.Duration) {
 	for range time.Tick(d) {
-		dev := Must(GetWgDeviceInfo())
-		msg := ""
-		slices.SortFunc(dev.Peers, func(a, b wgtypes.Peer) int { return b.LastHandshakeTime.Compare(a.LastHandshakeTime) })
-		for _, peer := range dev.Peers {
-			msg += fmt.Sprintf("key:%v,ep:%v,time:%v\n", peer.PublicKey, peer.Endpoint, peer.LastHandshakeTime)
+		// IpcGet serializes every peer, skip it unless the dump will actually be logged.
+		if !slog.Default().Enabled(context.Background(), slog.LevelDebug) {
+			continue
 		}
-		slog.Debug("wireguard peers", "peers", msg)
+		dev, err := GetWgDeviceInfo()
+		if err != nil {
+			slog.Warn("background logger: failed to read device info", "err", err)
+			continue
+		}
+		slices.SortFunc(dev.Peers, func(a, b wgtypes.Peer) int { return b.LastHandshakeTime.Compare(a.LastHandshakeTime) })
+		var msg strings.Builder
+		for _, peer := range dev.Peers {
+			fmt.Fprintf(&msg, "key:%v,ep:%v,time:%v\n", peer.PublicKey, peer.Endpoint, peer.LastHandshakeTime)
+		}
+		slog.Debug("wireguard peers", "count", len(dev.Peers), "peers", msg.String())
 	}
 }
 
