@@ -8,9 +8,9 @@ func RelayServer(tcpConn net.Conn, udpConn *net.UDPConn, addr net.Addr) error {
 	done := make(chan error, 1)
 	// tcp to udp
 	go func() {
+		defer udpConn.Close()
 		tub := make([]byte, 4096)
 		for {
-			defer udpConn.Close()
 			n, err := tcpConn.Read(tub)
 			if err != nil {
 				done <- err

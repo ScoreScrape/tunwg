@@ -21,8 +21,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/inetaf/tcpproxy"
 	"github.com/ScoreScrape/tunwg/internal"
+	"github.com/inetaf/tcpproxy"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
@@ -168,6 +168,8 @@ func apiMux() *http.ServeMux {
 			return
 		}
 		defer conn.Close()
+		// The api server deadlines stay armed after a hijack and would kill the relay after 30s.
+		conn.SetDeadline(time.Time{})
 		udpConn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 		if err != nil {
 			slog.Error("relay listen error", "err", err)
