@@ -18,8 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ScoreScrape/tunwg/internal"
 	"github.com/armon/go-proxyproto"
-	"github.com/ntnj/tunwg/internal"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 

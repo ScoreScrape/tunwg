@@ -1,3 +1,23 @@
+
+> [!IMPORTANT]  
+> This repo is a fork of [tunwg](https://github.com/ntnj/tunwg). <br>
+> It includes several custom features/improvements and integrations to better fit ScoreScrape's infrastructure.
+> Many of the specfic integrations require them to be set in the enviroment variables, and are disabled if not set.
+<br><br>
+> I have tried my best to keep the changes as minimal as possible as to allow others to
+> fork and use this repo without code modifications.
+
+## Notes:
+### **Below is a list of notes/mods I have made to this repo, and should be noted in the readme**
+
+*I will get around to properly adding this info to the readme and re-writing the refrence at some point.*
+
+---
+> The Docker build is, by default, **only** a server. If you want to change this when developing locally, set: <br> ENV TUNWG_RUN_SERVER=false
+
+---
+
+
 # Tunwg
 
 End to end encrypted secure tunnel to local servers
@@ -44,7 +64,7 @@ To use your own domain name instead of a subdomain on tunwg.com, add a CNAME rec
 If you're writing your HTTP server in golang, you can use `tunwg` directly without running a separate binary.
 
 ```go
-import "github.com/ntnj/tunwg"
+import "github.com/ScoreScrape/tunwg"
 
 listener, err := tunwg.NewListener("<name>")
 http.Serve(listener, httpHandler)

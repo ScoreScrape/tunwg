@@ -1,4 +1,4 @@
-module github.com/ntnj/tunwg
+module github.com/ScoreScrape/tunwg
 
 go 1.26.0
 

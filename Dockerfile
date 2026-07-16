@@ -13,5 +13,7 @@ COPY --from=build /app/bin/ /bin/
 
 VOLUME /data
 ENV TUNWG_PATH=/data
+ENV TUNWG_RUN_SERVER=true
+ENV TUNWG_SSL_EMAIL=certs@scorescrape.io
 
 ENTRYPOINT ["/bin/tunwg"]

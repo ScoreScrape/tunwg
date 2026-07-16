@@ -16,8 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ntnj/tunwg"
-	"github.com/ntnj/tunwg/internal"
+	"github.com/ScoreScrape/tunwg"
+	"github.com/ScoreScrape/tunwg/internal"
 	"golang.org/x/crypto/bcrypt"
 )
 

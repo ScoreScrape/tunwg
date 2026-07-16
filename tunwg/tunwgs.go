@@ -22,17 +22,21 @@ import (
 	"time"
 
 	"github.com/inetaf/tcpproxy"
-	"github.com/ntnj/tunwg/internal"
+	"github.com/ScoreScrape/tunwg/internal"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 )
 
 func tunwgServer() {
 	flag.Parse()
 	configureLogging()
-	if internal.GetListenPort() <= 0 {
-		fatal("TUNWG_PORT needs to be set")
-	} else if internal.ServerIp() == "" {
+	if os.Getenv("TUNWG_PORT") == "" {
+		slog.Info("TUNWG_PORT not set, using default port 443")
+		os.Setenv("TUNWG_PORT", "443")
+	}
+	if internal.ServerIp() == "" {
 		fatal("TUNWG_IP needs to be set")
+	} else if internal.AuthKey() == "" {
+		fatal("TUNWG_AUTH needs to be set")
 	}
 	if err := internal.Initialize(); err != nil {
 		fatal("failed to initialize", "err", err)
