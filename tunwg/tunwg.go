@@ -125,6 +125,7 @@ var proxyTransport = &http.Transport{
 	MaxIdleConns:        0,
 	MaxIdleConnsPerHost: 1024,
 	IdleConnTimeout:     90 * time.Second,
+	TLSHandshakeTimeout: 10 * time.Second,
 }
 
 type roundTripper struct {
@@ -132,6 +133,7 @@ type roundTripper struct {
 	next      http.RoundTripper
 	mu        sync.Mutex
 	ipValid   map[string]time.Time
+	lastSweep time.Time
 }
 
 func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -166,13 +168,14 @@ func (r *roundTripper) ipAllowed(ip string) bool {
 func (r *roundTripper) rememberIP(ip string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if len(r.ipValid) >= 65536 {
+	if len(r.ipValid) >= 65536 && time.Since(r.lastSweep) > time.Minute {
 		now := time.Now()
 		for k, v := range r.ipValid {
 			if now.After(v.Add(*limitOncePerIPFlag)) {
 				delete(r.ipValid, k)
 			}
 		}
+		r.lastSweep = now
 	}
 	r.ipValid[ip] = time.Now()
 }
