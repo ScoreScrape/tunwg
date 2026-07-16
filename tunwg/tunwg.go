@@ -97,9 +97,11 @@ func main() {
 				w.Write([]byte("Invalid response from forwarded server"))
 			},
 		}
+		rp.Transport = proxyTransport
 		if validator != nil {
 			rp.Transport = &roundTripper{
 				validator: validator,
+				next:      proxyTransport,
 				ipValid:   make(map[string]time.Time),
 			}
 		}
@@ -117,18 +119,24 @@ func main() {
 	g.Wait()
 }
 
+// http.DefaultTransport only keeps 2 idle conns per host.
+var proxyTransport = &http.Transport{
+	MaxIdleConns:        0,
+	MaxIdleConnsPerHost: 1024,
+	IdleConnTimeout:     90 * time.Second,
+}
+
 type roundTripper struct {
 	validator func(username, password string) bool
+	next      http.RoundTripper
+	mu        sync.Mutex
 	ipValid   map[string]time.Time
 }
 
 func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	ip := req.Header.Get("X-Forwarded-For")
-	if ip != "" && *limitOncePerIPFlag != 0 {
-		pass, ok := r.ipValid[ip]
-		if ok && time.Now().Before(pass.Add(*limitOncePerIPFlag)) {
-			return http.DefaultTransport.RoundTrip(req)
-		}
+	if ip != "" && *limitOncePerIPFlag != 0 && r.ipAllowed(ip) {
+		return r.next.RoundTrip(req)
 	}
 	user, pass, ok := req.BasicAuth()
 	if !ok || !r.validator(user, pass) {
@@ -142,9 +150,30 @@ func (r *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 		}, nil
 	}
 	if ip != "" && *limitOncePerIPFlag != 0 {
-		r.ipValid[ip] = time.Now()
+		r.rememberIP(ip)
 	}
-	return http.DefaultTransport.RoundTrip(req)
+	return r.next.RoundTrip(req)
+}
+
+func (r *roundTripper) ipAllowed(ip string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	pass, ok := r.ipValid[ip]
+	return ok && time.Now().Before(pass.Add(*limitOncePerIPFlag))
+}
+
+func (r *roundTripper) rememberIP(ip string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if len(r.ipValid) >= 65536 {
+		now := time.Now()
+		for k, v := range r.ipValid {
+			if now.After(v.Add(*limitOncePerIPFlag)) {
+				delete(r.ipValid, k)
+			}
+		}
+	}
+	r.ipValid[ip] = time.Now()
 }
 
 func authValidator() func(username, password string) bool {
