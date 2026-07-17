@@ -50,6 +50,9 @@ func (l *Listener) String() string {
 	return internal.GetEncodedIPPort(netip.AddrPortFrom(internal.GetLocalWgIp(), l.port))
 }
 
+// A hung request without a timeout would stall backgroundMonitor forever.
+var apiHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
 func addServerPeer() error {
 	slog.Info("initiating handshake to server")
 	key := internal.GetPublicKey()
@@ -68,10 +71,11 @@ func addServerPeer() error {
 	if authKey := internal.AuthKey(); authKey != "" {
 		httpReq.Header.Set("X-Authorization", authKey)
 	}
-	httpResp, err := http.DefaultClient.Do(httpReq)
+	httpResp, err := apiHTTPClient.Do(httpReq)
 	if err != nil {
 		return err
 	}
+	defer httpResp.Body.Close()
 	if httpResp.StatusCode != http.StatusOK {
 		return fmt.Errorf("error adding peer: %v", httpResp.Status)
 	}
@@ -115,7 +119,8 @@ func NewListener(name string) (net.Listener, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := startListenersOnce(); err != nil {
+	if err := startListeners(); err != nil {
+		l.Close()
 		return nil, err
 	}
 	pl := &proxyproto.Listener{Listener: l, UnknownOK: true}
@@ -124,20 +129,27 @@ func NewListener(name string) (net.Listener, error) {
 	return tl, nil
 }
 
-var handshakeOnce sync.Once
+var (
+	handshakeMu   sync.Mutex
+	handshakeDone bool
+)
 
-func startListenersOnce() error {
-	var err error
-	handshakeOnce.Do(func() {
-		if err = internal.Initialize(); err != nil {
-			return
-		}
-		if err = addServerPeer(); err != nil {
-			return
-		}
-		go backgroundMonitor()
-	})
-	return err
+// Not a sync.Once: a failed first handshake needs to stay retryable.
+func startListeners() error {
+	handshakeMu.Lock()
+	defer handshakeMu.Unlock()
+	if handshakeDone {
+		return nil
+	}
+	if err := internal.Initialize(); err != nil {
+		return err
+	}
+	if err := addServerPeer(); err != nil {
+		return err
+	}
+	handshakeDone = true
+	go backgroundMonitor()
+	return nil
 }
 
 func backgroundMonitor() {
@@ -165,7 +177,7 @@ func establishRelay() (string, error) {
 	if internal.TestOnlyRunLocalhost() {
 		server = "127.0.0.1"
 	}
-	conn, err := tls.Dial("tcp", fmt.Sprintf("%s:443", server), &tls.Config{
+	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", fmt.Sprintf("%s:443", server), &tls.Config{
 		ServerName:         internal.ApiDomain(),
 		InsecureSkipVerify: internal.TestOnlyRunLocalhost(),
 	})
@@ -174,29 +186,42 @@ func establishRelay() (string, error) {
 	}
 	httpReq, err := http.NewRequest("GET", "https://"+internal.ApiDomain()+"/relay", nil)
 	if err != nil {
+		conn.Close()
 		return "", err
 	}
 	httpReq.Header.Set("Connection", "Upgrade")
 	httpReq.Header.Set("Upgrade", "udp-relay")
+	if authKey := internal.AuthKey(); authKey != "" {
+		httpReq.Header.Set("X-Authorization", authKey)
+	}
 
+	// Only for the upgrade exchange, cleared again before relaying.
+	conn.SetDeadline(time.Now().Add(15 * time.Second))
 	if err := httpReq.Write(conn); err != nil {
+		conn.Close()
 		return "", err
 	}
 	httpResp, err := http.ReadResponse(bufio.NewReader(conn), httpReq)
 	if err != nil {
+		conn.Close()
 		return "", err
 	}
 	if httpResp.StatusCode != http.StatusSwitchingProtocols {
 		b, _ := io.ReadAll(httpResp.Body)
 		httpResp.Body.Close()
+		conn.Close()
 		return "", fmt.Errorf("unexpected relay status: %v %v", httpResp.StatusCode, string(b))
 	}
+	conn.SetDeadline(time.Time{})
 	udpConn, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
 	if err != nil {
+		conn.Close()
 		return "", err
 	}
 	dev, err := internal.GetWgDeviceInfo()
 	if err != nil {
+		conn.Close()
+		udpConn.Close()
 		return "", err
 	}
 	go func() {

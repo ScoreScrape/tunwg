@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
@@ -108,14 +109,22 @@ func sslRedirect() *http.ServeMux {
 	return mux
 }
 
+func authorized(r *http.Request) bool {
+	authKey := internal.AuthKey()
+	if authKey == "" {
+		return true
+	}
+	return subtle.ConstantTimeCompare([]byte(authKey), []byte(r.Header.Get("X-Authorization"))) == 1
+}
+
 func apiMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/add", func(w http.ResponseWriter, r *http.Request) {
-		if authKey, reqKey := internal.AuthKey(), r.Header.Get("X-Authorization"); authKey != "" && authKey != reqKey {
+		if !authorized(r) {
 			w.WriteHeader(http.StatusForbidden)
 			return
 		}
-		reqBytes, err := io.ReadAll(r.Body)
+		reqBytes, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<16))
 		if err != nil {
 			w.WriteHeader(http.StatusBadRequest)
 			return
@@ -145,11 +154,14 @@ func apiMux() *http.ServeMux {
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-		w.WriteHeader(http.StatusOK)
 		w.Header().Set("Content-Type", "application/json")
 		w.Write(respBytes)
 	})
 	mux.HandleFunc("/relay", func(w http.ResponseWriter, r *http.Request) {
+		if !authorized(r) {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if proto := r.Header.Get("Upgrade"); proto != "udp-relay" {
 			w.WriteHeader(http.StatusBadRequest)
 			return

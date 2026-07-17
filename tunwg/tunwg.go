@@ -26,7 +26,7 @@ var limitFlag = flag.String("limit", "", "username password in htpasswd format. 
 var limitOncePerIPFlag = flag.Duration("limit_once_on_ip", 0, "Only ask for basic auth once per ip per duration")
 var portFlag = flag.Uint("p", 0, "port to forward")
 var jsonFlag = flag.Bool("json", false, "log in JSON format")
-var logLevelFlag = flag.Int("log_level", int(slog.LevelDebug), "log level: debug=-4, info=0, warn=4, error=8")
+var logLevelFlag = flag.Int("log_level", int(slog.LevelInfo), "log level: debug=-4, info=0, warn=4, error=8")
 
 func configureLogging() {
 	level := slog.Level(*logLevelFlag)
