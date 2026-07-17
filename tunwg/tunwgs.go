@@ -36,8 +36,9 @@ func tunwgServer() {
 	}
 	if internal.ServerHost() == "" {
 		fatal("TUNWG_HOST needs to be set")
-	} else if internal.AuthKey() == "" {
-		fatal("TUNWG_AUTH needs to be set")
+	}
+	if internal.AuthKey() == "" {
+		slog.Warn("TUNWG_AUTH not set, refusing all tunnel registrations")
 	}
 	if err := internal.Initialize(); err != nil {
 		fatal("failed to initialize", "err", err)
@@ -124,7 +125,8 @@ func sslRedirect() *http.ServeMux {
 func authorized(r *http.Request) bool {
 	authKey := internal.AuthKey()
 	if authKey == "" {
-		return true
+		// An empty key means open access upstream, here it means nobody gets in.
+		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(authKey), []byte(r.Header.Get("X-Authorization"))) == 1
 }

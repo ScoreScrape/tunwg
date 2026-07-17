@@ -60,6 +60,12 @@ func main() {
 	}
 	flag.Parse()
 	configureLogging()
+	if internal.AuthKey() == "" && os.Getenv("TUNWG_API") != "" {
+		// A private server would reject us anyway, and unsetting the var
+		// keeps every ApiDomain() caller on the public fallback.
+		slog.Warn("TUNWG_AUTH not set, ignoring TUNWG_API and using the public server", "server", "l.tunwg.com")
+		os.Unsetenv("TUNWG_API")
+	}
 	if (*forwardFlag == "") == (*portFlag == 0) {
 		fatal("specify one of port to forward (-p) or urls to forward (--forward)")
 	}
