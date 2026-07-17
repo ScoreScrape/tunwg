@@ -40,9 +40,8 @@ func AuthKey() string {
 	return os.Getenv("TUNWG_AUTH")
 }
 
-func ServerIp() string {
-	ip := os.Getenv("TUNWG_IP")
-	return ip
+func ServerHost() string {
+	return os.Getenv("TUNWG_HOST")
 }
 
 func SSLCertificateEmail() string {

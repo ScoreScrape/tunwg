@@ -3,6 +3,7 @@ package tunwg
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/binary"
@@ -16,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ScoreScrape/tunwg/internal"
@@ -52,6 +54,9 @@ func (l *Listener) String() string {
 
 // A hung request without a timeout would stall backgroundMonitor forever.
 var apiHTTPClient = &http.Client{Timeout: 15 * time.Second}
+
+// Bumped on stale handshakes to rotate to the next resolved server address.
+var endpointAttempt atomic.Uint32
 
 func addServerPeer() error {
 	slog.Info("initiating handshake to server")
@@ -99,6 +104,13 @@ func addServerPeer() error {
 		}
 		endpoint = ep
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	endpoint, err = internal.ResolveEndpoint(ctx, endpoint, endpointAttempt.Load())
+	if err != nil {
+		return err
+	}
+	slog.Info("using server endpoint", "endpoint", endpoint)
 	return internal.WgSetIpc([]string{
 		"replace_peers=true",
 		"public_key=" + hex.EncodeToString(servKey[:]),
@@ -165,9 +177,13 @@ func backgroundMonitor() {
 		}
 		p := dev.Peers[0]
 		if time.Since(p.LastHandshakeTime) > 150*time.Second {
+			// The current address may resolve fine but drop traffic (broken v6 etc).
+			endpointAttempt.Add(1)
 			if err := addServerPeer(); err != nil {
 				slog.Warn("lost connection to server", "err", err)
 			}
+		} else {
+			endpointAttempt.Store(0)
 		}
 	}
 }

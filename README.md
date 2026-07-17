@@ -126,7 +126,7 @@ The instance at `l.tunwg.com` runs on a VPS with very limited resources and may 
 
 ```bash
 go install github.com/ntnj/tunwg/tunwg@latest
-TUNWG_RUN_SERVER=true TUNWG_API=example.com TUNWG_IP=<ip-of-server> TUNWG_PORT=<wireguard-port> tunwg
+TUNWG_RUN_SERVER=true TUNWG_API=example.com TUNWG_HOST=<ip-or-dns-name-of-server> TUNWG_PORT=<wireguard-port> tunwg
 ```
 
 With docker:
@@ -137,7 +137,7 @@ tunwgs:
   environment:
     TUNWG_RUN_SERVER: true
     TUNWG_PORT: 443      # udp port that is used for wireguard connections.
-    TUNWG_IP: "a.b.c.d"  # ip of server
+    TUNWG_HOST: "example.com"  # public ip or dns name of server
     TUNWG_API: example.com  # all subdomains should resolve to server
 ```
 
@@ -161,7 +161,7 @@ The generated domain name is an encoding of the internal wireguard IP address an
 
 ### Develop locally
 
-Run server: `TUNWG_TEST_LOCALHOST=true TUNWG_RUN_SERVER=true TUNWG_KEY=tunwgs TUNWG_PORT=443 TUNWG_IP=127.0.0.1 go run ./tunwg`
+Run server: `TUNWG_TEST_LOCALHOST=true TUNWG_RUN_SERVER=true TUNWG_KEY=tunwgs TUNWG_PORT=443 TUNWG_HOST=127.0.0.1 go run ./tunwg`
 
 Run client: `TUNWG_TEST_LOCALHOST=true go run ./tunwg --forward=http://localhost:8000`
 

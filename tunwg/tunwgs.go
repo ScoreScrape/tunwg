@@ -34,13 +34,25 @@ func tunwgServer() {
 		slog.Info("TUNWG_PORT not set, using default port 443")
 		os.Setenv("TUNWG_PORT", "443")
 	}
-	if internal.ServerIp() == "" {
-		fatal("TUNWG_IP needs to be set")
+	if internal.ServerHost() == "" {
+		fatal("TUNWG_HOST needs to be set")
 	} else if internal.AuthKey() == "" {
 		fatal("TUNWG_AUTH needs to be set")
 	}
 	if err := internal.Initialize(); err != nil {
 		fatal("failed to initialize", "err", err)
+	}
+	if _, err := netip.ParseAddr(internal.ServerHost()); err != nil {
+		// Clients resolve TUNWG_HOST themselves, so a typo would only show up
+		// as clients silently failing to connect. Check it here instead.
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		addrs, lerr := net.DefaultResolver.LookupNetIP(ctx, "ip", internal.ServerHost())
+		cancel()
+		if lerr != nil || len(addrs) == 0 {
+			slog.Warn("TUNWG_HOST does not resolve, clients won't be able to connect", "host", internal.ServerHost(), "err", lerr)
+		} else {
+			slog.Info("TUNWG_HOST resolves", "host", internal.ServerHost(), "addrs", addrs)
+		}
 	}
 	l443 := &tcpproxy.TargetListener{Address: "https"}
 	go func() {
@@ -147,7 +159,7 @@ func apiMux() *http.ServeMux {
 		key := internal.GetPublicKey()
 		resp := internal.AddPeerResp{
 			Key:      key[:],
-			Endpoint: net.JoinHostPort(internal.ServerIp(), strconv.Itoa(internal.GetListenPort())),
+			Endpoint: net.JoinHostPort(internal.ServerHost(), strconv.Itoa(internal.GetListenPort())),
 		}
 		respBytes, err := json.Marshal(resp)
 		if err != nil {
