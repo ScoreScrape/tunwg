@@ -1,0 +1,14 @@
+services:
+  tunwg:
+    image: ghcr.io/scorescrape/tunwg:latest
+    container_name: tunwg
+    restart: unless-stopped
+    # Host networking skips docker's NAT layer, which breaks wireguard's
+    # udp over ipv6. The server binds 80, 443 and udp TUNWG_PORT directly.
+    network_mode: host
+    env_file:
+      - .env
+    volumes:
+      - tunwg_data:/data
+volumes:
+  tunwg_data:
