@@ -164,7 +164,22 @@ func startListeners() error {
 	return nil
 }
 
+// How long to wait for a wireguard handshake before trying the next server
+// address. Real handshakes land well under a second; a silent endpoint
+// (firewalled UDP, broken v6 path) produces nothing at all.
+const handshakeConfirmWindow = 10 * time.Second
+
+// Cap on consecutive rotations per outage so a fully unreachable server
+// falls back to the monitor cadence instead of spinning.
+const maxEndpointRotations = 4
+
 func backgroundMonitor() {
+	// The address preference can be wrong in ways ResolveEndpoint can't see,
+	// e.g. the server's firewall dropping UDP on v6 only. Confirm the first
+	// handshake quickly instead of leaving the tunnel dark until the first
+	// monitor tick.
+	confirmHandshake()
+
 	for range time.Tick(30 * time.Second) {
 		dev, err := internal.GetWgDeviceInfo()
 		if err != nil {
@@ -181,11 +196,49 @@ func backgroundMonitor() {
 			endpointAttempt.Add(1)
 			if err := addServerPeer(); err != nil {
 				slog.Warn("lost connection to server", "err", err)
+				continue
 			}
+			confirmHandshake()
 		} else {
 			endpointAttempt.Store(0)
 		}
 	}
+}
+
+// confirmHandshake waits for the current peer to complete a handshake,
+// rotating through the server's other addresses until one passes traffic.
+func confirmHandshake() {
+	for i := 0; i < maxEndpointRotations; i++ {
+		if waitForHandshake(handshakeConfirmWindow) {
+			return
+		}
+		endpointAttempt.Add(1)
+		slog.Warn("no wireguard handshake with server, rotating endpoint")
+		if err := addServerPeer(); err != nil {
+			slog.Warn("lost connection to server", "err", err)
+			return
+		}
+	}
+	slog.Warn("no wireguard handshake on any server address, leaving retries to the monitor")
+}
+
+// waitForHandshake polls the device until the peer reports a completed
+// handshake. Peers reset to a zero handshake time when (re)added, so a
+// recent timestamp means the current endpoint passes traffic.
+func waitForHandshake(window time.Duration) bool {
+	deadline := time.Now().Add(window)
+	for time.Now().Before(deadline) {
+		time.Sleep(time.Second)
+		dev, err := internal.GetWgDeviceInfo()
+		if err != nil || len(dev.Peers) != 1 {
+			continue
+		}
+		hs := dev.Peers[0].LastHandshakeTime
+		if !hs.IsZero() && time.Since(hs) < 150*time.Second {
+			return true
+		}
+	}
+	return false
 }
 
 func establishRelay() (string, error) {
