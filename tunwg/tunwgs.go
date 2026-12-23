@@ -224,6 +224,13 @@ func runSniProxy(l80, l443 *tcpproxy.TargetListener) error {
 			DialContext:          internal.DialWg,
 			DialTimeout:          5 * time.Second,
 			ProxyProtocolVersion: 1,
+			// Scanners constantly request hostnames of tunnels that no longer
+			// exist. The default handler logs each one as an error, so keep
+			// them at debug. Workers report their own tunnel_down events.
+			OnDialError: func(src net.Conn, dialErr error) {
+				slog.Debug("tunnel unreachable", "server_name", sniName, "remote", src.RemoteAddr(), "err", dialErr)
+				src.Close()
+			},
 		}, true
 	})
 	return proxy.Run()
